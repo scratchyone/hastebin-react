@@ -12,7 +12,7 @@ export default function Editor() {
   return (
     <div>
       <Head>
-        <meta property="og:title" content="create a paste on hastebinz" />
+        <meta property="og:title" content="create a paste on hastebin" />
         <meta property="og:site_name" content="hastebin" />
         <meta
           property="og:description"
