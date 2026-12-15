@@ -1,34 +1,39 @@
-This is a [Next.js](https://nextjs.org/) project bootstrapped with [`create-next-app`](https://github.com/vercel/next.js/tree/canary/packages/create-next-app).
+# hastebin
 
-## Getting Started
+Rachel's hastebin clone (Next.js, Prisma, SQLite), live at https://paste.rachel.systems.
 
-First, run the development server:
+Anyone with a link can read a paste. Saving a new paste, deleting one and the
+admin list (`/admin`) need a sign-in with Lodestar (OpenID Connect).
 
-```bash
-npm run dev
-# or
-yarn dev
+## Configuration
+
+| Variable | What |
+|---|---|
+| `DATABASE_URL` | SQLite file, e.g. `file:/data/data.db3`. Mount the whole folder so SQLite's journal sits next to the database. |
+| `PORT` | Port to listen on (image default 3000). |
+| `PUBLIC_URL` | The site's address, e.g. `https://paste.rachel.systems`. The OIDC callback is `$PUBLIC_URL/api/auth/callback`. |
+| `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` | The Lodestar client. S256 PKCE is always used. |
+| `ALLOWED_GROUP` | Group that must be in the `groups` claim. |
+| `ALLOWED_EMAILS` | Comma-separated addresses that may sign in; the address must also be verified. |
+| `SESSION_SECRET` | At least 32 characters; encrypts the session cookie (7 days). |
+
+With any of the sign-in settings missing, sign-in fails and nothing can be saved.
+
+## Building
+
+```sh
+docker build -t ghcr.io/scratchyone/hastebin-react:<version> .
+docker push ghcr.io/scratchyone/hastebin-react:<version>
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+The image runs as `node` (uid 1000). Run `npx prisma migrate deploy` with the
+same `DATABASE_URL` before starting a new version.
 
-You can start editing the page by modifying `pages/index.js`. The page auto-updates as you edit the file.
+## Development
 
-[API routes](https://nextjs.org/docs/api-routes/introduction) can be accessed on [http://localhost:3000/api/hello](http://localhost:3000/api/hello). This endpoint can be edited in `pages/api/hello.js`.
-
-The `pages/api` directory is mapped to `/api/*`. Files in this directory are treated as [API routes](https://nextjs.org/docs/api-routes/introduction) instead of React pages.
-
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js/) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/deployment) for more details.
+```sh
+npm ci
+npx prisma generate
+npm test
+npm run dev
+```

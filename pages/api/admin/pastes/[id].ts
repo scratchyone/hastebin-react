@@ -1,36 +1,11 @@
 import type { NextApiRequest, NextApiResponse } from 'next';
 import { prisma } from '../../../../components/db';
-import { compare } from 'bcrypt';
+import { currentUser, sameOrigin } from '../../../../lib/auth';
 
-export default async function handler(
-  req: NextApiRequest,
-  res: NextApiResponse
-) {
-  if ((req as any).method === 'DELETE') {
-    const session = await prisma.session.findUnique({
-      where: {
-        id: req.cookies.session,
-      },
-      include: {
-        user: true,
-      },
-    });
-    const user = session.user;
-    if (user) {
-      if (user.admin) {
-        const pastes = await prisma.document.delete({
-          where: {
-            id: req.query.id as string,
-          },
-        });
-        res.status(200).send('Paste deleted');
-      } else {
-        res.status(403).send('User must be admin to delete this content');
-      }
-    } else {
-      res.status(401).send('User not found');
-    }
-  } else {
-    res.status(404).send('Expected POST');
-  }
+export default async function handler(req: NextApiRequest, res: NextApiResponse) {
+  if (req.method !== 'DELETE') return res.status(405).end();
+  if (!sameOrigin(req)) return res.status(403).end();
+  if (!(await currentUser(req, res))) return res.status(401).json({ message: 'Sign in first' });
+  const { count } = await prisma.document.deleteMany({ where: { id: String(req.query.id) } });
+  res.status(count ? 200 : 404).send(count ? 'Paste deleted' : 'No such paste');
 }

@@ -1,41 +1,85 @@
 import styles from '../styles/HasteBox.module.css';
 import Link from 'next/link';
 import classnames from 'classnames';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/router';
 import mousetrap from 'mousetrap';
 import hljs from 'highlight.js';
+import { saveDraft, clearDraft } from '../lib/draft';
+
+function signIn(next) {
+  location.href = '/api/auth/login?next=' + encodeURIComponent(next);
+}
 
 export default function HasteBox({
   mode /* "edit" or "view" or "other" */,
-  admin,
+  user /* undefined while loading, then null or { email } */,
   setText,
   text,
   id,
 }) {
   const router = useRouter();
+  const [status, setStatus] = useState(undefined);
+  const [help, setHelp] = useState(undefined);
+  const box = useRef(null);
+
+  // Pages leave room for the toolbar beside their first lines.
+  useEffect(() => {
+    const el = box.current;
+    if (!el || typeof ResizeObserver == 'undefined') return;
+    const observer = new ResizeObserver(() => {
+      const root = document.documentElement.style;
+      root.setProperty('--toolbar-width', el.offsetWidth + 'px');
+      root.setProperty('--toolbar-height', el.offsetHeight + 'px');
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  // Hover help only where there is a pointer that hovers; on touch screens
+  // a tap would leave it stuck open.
+  const hover = (button) => {
+    if (window.matchMedia('(hover: hover)').matches) setHelp(button);
+  };
+
+  useEffect(() => {
+    if (!status) return;
+    const timer = setTimeout(() => setStatus(undefined), 2500);
+    return () => clearTimeout(timer);
+  }, [status]);
+
+  const save = async () => {
+    if (!text) return;
+    if (user === null) {
+      saveDraft(text);
+      return signIn('/');
+    }
+    const resp = await fetch('/api/documents', {
+      method: 'POST',
+      body: JSON.stringify({ text }),
+      headers: { 'Content-Type': 'application/json' },
+    });
+    if (resp.status == 401) {
+      saveDraft(text);
+      return signIn('/');
+    }
+    if (!resp.ok) {
+      const body = await resp.json().catch(() => ({}));
+      return setStatus(body.message || 'Saving failed');
+    }
+    clearDraft();
+    const { key } = await resp.json();
+    router.push('/' + key + '.' + (hljs.highlightAuto(text.slice(0, 20000)).language || 'txt'));
+  };
+
   const buttons = [
     {
       name: 'Save',
+      hint: user === null ? 'Sign in with Lodestar to save' : undefined,
       class: styles.saveButton,
       shortcut: 'control + s',
-      enabled: mode == 'edit',
-      onClick: async () => {
-        router.push(
-          '/' +
-            (
-              await (
-                await fetch('/api/documents', {
-                  method: 'POST',
-                  body: JSON.stringify({ text }),
-                  headers: { 'Content-Type': 'application/json' },
-                })
-              ).json()
-            ).key +
-            '.' +
-            (hljs.highlightAuto(text).language || 'txt')
-        );
-      },
+      enabled: mode == 'edit' && !!text,
+      onClick: save,
     },
     {
       name: 'New',
@@ -43,8 +87,10 @@ export default function HasteBox({
       shortcut: 'control + n',
       enabled: true,
       onClick: () => {
-        if (mode == 'edit') setText('');
-        else router.push('/');
+        if (mode == 'edit') {
+          clearDraft();
+          setText('');
+        } else router.push('/');
       },
     },
     {
@@ -53,7 +99,8 @@ export default function HasteBox({
       shortcut: 'control + d',
       enabled: mode == 'view',
       onClick: () => {
-        router.push(`/?text=${encodeURIComponent(text)}`, '/');
+        saveDraft(text);
+        router.push('/');
       },
     },
     {
@@ -67,13 +114,29 @@ export default function HasteBox({
       },
     },
     {
+      name: 'Copy',
+      class: styles.copyButton,
+      shortcut: null,
+      enabled: mode == 'view',
+      onClick: async () => {
+        try {
+          await navigator.clipboard.writeText(text);
+          setStatus('Copied');
+        } catch {
+          setStatus('Copying failed');
+        }
+      },
+    },
+    {
       name: 'Twitter',
       class: styles.tweetButton,
       shortcut: 'control + shift + t',
       enabled: mode == 'view',
       onClick: () => {
         window.open(
-          'https://twitter.com/share?url=' + encodeURI(window.location.href)
+          'https://twitter.com/share?url=' + encodeURIComponent(window.location.href),
+          '_blank',
+          'noopener'
         );
       },
     },
@@ -81,73 +144,74 @@ export default function HasteBox({
       name: 'Delete',
       class: styles.deleteButton,
       shortcut: null,
-      enabled: mode == 'view' && admin,
+      enabled: mode == 'view' && !!user,
+      hidden: !user,
       onClick: async () => {
-        const resp = await fetch('/api/admin/pastes/' + id, {
+        if (!confirm('Delete this paste for everyone?')) return;
+        const resp = await fetch('/api/admin/pastes/' + encodeURIComponent(id), {
           method: 'DELETE',
         });
-        if (resp.status == 200) router.push('/admin');
+        if (resp.ok) router.push('/admin');
+        else setStatus('Deleting failed');
       },
     },
   ];
 
   useEffect(() => {
-    for (const button of buttons.filter((button) => button.shortcut)) {
-      mousetrap.bind(
-        button.shortcut.replaceAll('control', 'ctrl').replaceAll(' ', ''),
-        (e) => {
+    const bound = buttons.filter((button) => button.shortcut);
+    const keys = (button) =>
+      ['ctrl', 'command'].map((mod) =>
+        button.shortcut.replaceAll('control', mod).replaceAll(' ', '')
+      );
+    for (const button of bound) {
+      for (const key of keys(button)) {
+        mousetrap.bind(key, () => {
           if (button.enabled) button.onClick();
           return false;
-        }
-      );
-      mousetrap.bind(
-        button.shortcut.replaceAll('control', 'command').replaceAll(' ', ''),
-        (e) => {
-          if (button.enabled) button.onClick();
-          return false;
-        }
-      );
-    }
-    return function cleanup() {
-      for (const button of buttons.filter((button) => button.shortcut)) {
-        mousetrap.unbind(
-          button.shortcut.replaceAll('control', 'ctrl').replaceAll(' ', '')
-        );
-        mousetrap.unbind(
-          button.shortcut.replaceAll('control', 'command').replaceAll(' ', '')
-        );
+        });
       }
+    }
+    return () => {
+      for (const button of bound) for (const key of keys(button)) mousetrap.unbind(key);
     };
   });
 
-  const [help, setHelp] = useState(undefined);
+  const message = status || (help && (help.hint || help.name));
   return (
-    <div className={styles.wrapper}>
+    <div className={styles.wrapper} ref={box}>
       <div className={styles.logoWrapper}>
-        <Link href="/about.md">
+        <Link href="/about.md" aria-label="About hastebin">
           <div className={classnames(styles.logo, 'logo')}></div>
         </Link>
       </div>
       <div className={styles.buttonWrapper}>
-        {buttons.map((button) => (
-          <button
-            key={button.name}
-            className={classnames(
-              button.class,
-              styles.button,
-              button.enabled || styles.disabled,
-              'hastebutton'
-            )}
-            onMouseOver={() => setHelp(button)}
-            onMouseOut={() => setHelp(undefined)}
-            onClick={() => button.enabled && button.onClick()}
-          />
-        ))}
+        {buttons
+          .filter((button) => !button.hidden)
+          .map((button) => (
+            <button
+              key={button.name}
+              type="button"
+              aria-label={button.hint || button.name}
+              title={button.hint || button.name}
+              aria-disabled={!button.enabled}
+              className={classnames(
+                button.class,
+                styles.button,
+                button.enabled || styles.disabled,
+                'hastebutton'
+              )}
+              onMouseOver={() => hover(button)}
+              onMouseOut={() => setHelp(undefined)}
+              onClick={() => button.enabled && button.onClick()}
+            />
+          ))}
       </div>
-      {help && (
-        <div className={styles.buttonHelpWrapper}>
-          <div className={styles.buttonHelpName}>{help.name}</div>
-          <div className={styles.buttonHelpShortcut}>{help.shortcut}</div>
+      {message && (
+        <div className={styles.buttonHelpWrapper} role="status">
+          <div className={styles.buttonHelpName}>{message}</div>
+          {!status && help && help.shortcut && (
+            <div className={styles.buttonHelpShortcut}>{help.shortcut}</div>
+          )}
         </div>
       )}
     </div>

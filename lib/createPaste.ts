@@ -1,48 +1,15 @@
-import type { NextApiRequest, NextApiResponse } from 'next';
 import { prisma } from '../components/db';
 import { Document } from '@prisma/client';
+import { createKey } from './keys';
 
-const randOf = (collection) => {
-  return () => {
-    return collection[Math.floor(Math.random() * collection.length)];
-  };
-};
+export const MAX_PASTE_BYTES = 5 * 1024 * 1024;
 
-// Helper methods to get an random vowel or consonant
-const randVowel = randOf('aeiou');
-const randConsonant = randOf('bcdfghjklmnpqrstvwxyz');
-
-class PhoneticKeyGenerator {
-  // Generate a phonetic key of alternating consonant & vowel
-  createKey(keyLength) {
-    let text = '';
-    const start = Math.round(Math.random());
-
-    for (let i = 0; i < keyLength; i++) {
-      text += i % 2 == start ? randConsonant() : randVowel();
-    }
-
-    return text;
+export async function createPaste(text: string): Promise<Document> {
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const id = createKey();
+    const existing = await prisma.document.findUnique({ where: { id }, select: { id: true } });
+    if (existing) continue;
+    return prisma.document.create({ data: { id, text } });
   }
-}
-
-export default function _() {
-  return null;
-}
-
-export interface DocumentCreationDetails {
-  text: string;
-}
-
-export async function createPaste(
-  data: DocumentCreationDetails
-): Promise<Document> {
-  const id = new PhoneticKeyGenerator().createKey(10);
-  const result = await prisma.document.create({
-    data: {
-      id,
-      text: data.text,
-    },
-  });
-  return result;
+  throw new Error('Could not find a free key');
 }

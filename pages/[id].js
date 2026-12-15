@@ -1,25 +1,21 @@
 import Head from 'next/head';
 import styles from '../styles/Main.module.css';
 import HasteBox from '../components/HasteBox';
-import { useEffect, useState } from 'react';
-import { PrismaClient } from '@prisma/client';
-const prisma = new PrismaClient();
 import { useRouter } from 'next/router';
+import { useEffect } from 'react';
 import hljs from 'highlight.js';
+import path from 'path';
+import { promises as fs } from 'fs';
+import { prisma } from '../components/db';
+import { splitHighlighted } from '../lib/lines';
+import useUser from '../lib/useUser';
 
 export default function Viewer(props) {
   const router = useRouter();
-  // If session cookie exists
-  const [admin, setAdmin] = useState(false);
+  const user = useUser();
   useEffect(() => {
-    setAdmin(
-      document.cookie
-        .split(';')
-        .some((cookie) => cookie.trim().startsWith('session='))
-    );
-  }, []);
-  if (router.query.id == 'noscript.md' && typeof window != 'undefined')
-    router.push('/');
+    if (router.query.id == 'noscript.md') router.push('/');
+  }, [router]);
 
   return (
     <div>
@@ -28,96 +24,73 @@ export default function Viewer(props) {
         <meta property="og:site_name" content="hastebin" />
         <meta
           property="og:description"
-          content={
-            props.text.length > 100
-              ? props.text.slice(0, 100) + '...'
-              : props.text
-          }
+          content={props.text.length > 100 ? props.text.slice(0, 100) + '...' : props.text}
         />
       </Head>
-      <HasteBox mode={'view'} admin={admin} text={props.text} id={props.id} />
-      <div className={styles.codeWrapper}>
-        <div className={styles.lineNumbers}>
-          {props.text.split('\n').map((_, index) => (
-            <span key={index + 1}>
-              {index + 1}
-              <br />
-            </span>
-          ))}
-        </div>
-        <div className={styles.code}>
-          {props.extension == 'txt' ? (
-            <pre>
-              <code>{props.text}</code>
-            </pre>
-          ) : (
-            <pre>
-              <code dangerouslySetInnerHTML={{ __html: props.highlighted }} />
-            </pre>
-          )}
-        </div>
+      <HasteBox mode={'view'} user={props.preset ? null : user} text={props.text} id={props.id} />
+      <div
+        className={styles.codeWrapper}
+        style={{ '--digits': String(props.lines.length).length + 'ch' }}
+      >
+        <div className={styles.toolbarSpace} />
+        <pre className={styles.code}>
+          <code className="hljs">
+            {props.lines.map((line, index) => (
+              <div className={styles.line} key={index}>
+                <span className={styles.lineNumber} aria-hidden="true">
+                  {index + 1}
+                </span>
+                {props.highlighted ? (
+                  <span
+                    className={styles.lineText}
+                    dangerouslySetInnerHTML={{ __html: line }}
+                  />
+                ) : (
+                  <span className={styles.lineText}>{line}</span>
+                )}
+              </div>
+            ))}
+          </code>
+        </pre>
       </div>
     </div>
   );
 }
-import path from 'path';
-import { promises as fs } from 'fs';
+
+// Highlighting is slow on big pastes; past this they're shown as plain text.
+const MAX_HIGHLIGHT = 256 * 1024;
+
+function render(text, id, extension) {
+  // Plain text for .txt; otherwise highlight.js, in the language the
+  // extension names when it knows it, else whichever it detects. Its output
+  // escapes the text, so it is safe to insert as HTML.
+  if (extension == 'txt' || text.length > MAX_HIGHLIGHT) {
+    return { text, id, lines: text.split('\n'), highlighted: false };
+  }
+  const result =
+    extension && hljs.getLanguage(extension)
+      ? hljs.highlight(text, { language: extension, ignoreIllegals: true })
+      : hljs.highlightAuto(text);
+  return { text, id, lines: splitHighlighted(result.value), highlighted: true };
+}
 
 export async function getServerSideProps(context) {
-  const presetsDirectory = path.join(process.cwd(), 'presets');
-  const filenames = await fs.readdir(presetsDirectory);
+  const name = String(context.params.id);
+  const [realId, extension = null] = name.split('.');
 
-  const realId = context.params.id.split('.')[0];
-  if (filenames.includes(context.params.id)) {
-    const text = await fs.readFile(
-      path.join(presetsDirectory, context.params.id),
-      'utf8'
-    );
-    return {
-      props: {
-        text,
-        id: realId,
-        highlighted: hljs.highlightAuto(
-          text,
-          context.params.id.split('.')[1]
-            ? [context.params.id.split('.')[1]]
-            : undefined
-        ).value,
-        ...(context.params.id.split('.')[1]
-          ? { extension: context.params.id.split('.')[1] }
-          : {}),
-      },
-    };
+  const presetsDirectory = path.join(process.cwd(), 'presets');
+  const presets = await fs.readdir(presetsDirectory);
+  if (presets.includes(name)) {
+    const text = await fs.readFile(path.join(presetsDirectory, name), 'utf8');
+    return { props: { ...render(text, realId, extension), preset: true } };
   }
-  const props = await prisma.document.findFirst({
-    where: {
-      id: realId,
-    },
-    select: {
-      text: true,
-      id: true,
-    },
+
+  const paste = await prisma.document.findUnique({
+    where: { id: realId },
+    select: { text: true },
   });
-  if (props === null)
-    return {
-      redirect: {
-        permanent: false,
-        destination: '/404.md',
-      },
-    };
-  return {
-    props: {
-      ...props,
-      highlighted: hljs.highlightAuto(
-        props.text,
-        context.params.id.split('.')[1]
-          ? [context.params.id.split('.')[1]]
-          : undefined
-      ).value,
-      id: realId,
-      ...(context.params.id.split('.')[1]
-        ? { extension: context.params.id.split('.')[1] }
-        : {}),
-    },
-  };
+  if (paste === null) {
+    return { redirect: { permanent: false, destination: '/404.md' } };
+  }
+  return { props: render(paste.text, realId, extension) };
 }

@@ -22,3 +22,8 @@ code,
 body {
   background-color: var(--background-color);
 }
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}

@@ -1,20 +1,18 @@
-import { PrismaClient } from '@prisma/client';
-const prisma = new PrismaClient();
+import { prisma } from '../../components/db';
 
-export default function Viewer(props) {
+export default function Raw() {
   return null;
 }
 
 export async function getServerSideProps(ctx) {
-  const realId = ctx.params.id.split('.')[0];
-  const props = await prisma.document.findFirst({
-    where: {
-      id: realId,
-    },
+  const realId = String(ctx.params.id).split('.')[0];
+  const paste = await prisma.document.findUnique({
+    where: { id: realId },
+    select: { text: true },
   });
-  ctx.res.setHeader('Content-type', 'text/plain');
+  if (!paste) return { notFound: true };
+  ctx.res.setHeader('Content-Type', 'text/plain; charset=utf-8');
   ctx.res.setHeader('X-Robots-Tag', 'noindex');
-  ctx.res.write(props.text);
-  ctx.res.end();
+  ctx.res.end(paste.text);
   return { props: {} };
 }
