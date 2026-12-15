@@ -1,36 +1,116 @@
 .codeWrapper {
-  display: flex;
+  --gutter-pad: 23px;
+  --gutter-gap: 20px;
+  box-sizing: border-box;
+  min-height: 100vh;
   padding-top: 20px;
-  padding-left: 23px;
-  min-height: 95vh;
+  padding-bottom: 20px;
+  padding-right: 20px;
 }
-.lineNumbers {
-  color: var(--line-numbers-color);
-  font-size: 13px;
+
+/* Keeps the first lines out from under the toolbar in the top right corner;
+   lines below it use the full width. */
+.toolbarSpace {
+  float: right;
+  width: calc(var(--toolbar-width, 330px) - 10px);
+  height: calc(var(--toolbar-height, 83px) - 12px);
+}
+
+.code {
+  margin: 0;
   font-family: monospace;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--plaintext-color);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.code > code,
+.code > code:global(.hljs) {
+  display: block;
+  padding: 0;
+  overflow: visible;
+  background: transparent;
+  color: inherit;
+}
+
+/* One row per source line: its number, then the text, wrapped. Each row is
+   a grid, so the rows beside the toolbar space get narrower instead of
+   running under it. */
+.line {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  min-height: 1.5em;
+}
+
+.lineNumber {
+  box-sizing: content-box;
+  min-width: var(--digits, 1ch);
+  padding-left: var(--gutter-pad);
+  padding-right: var(--gutter-gap);
   text-align: right;
+  color: var(--line-numbers-color);
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.lineText {
+  min-width: 0;
+}
+
+.editorWrapper {
+  display: flex;
+}
+
+.prompt {
+  padding-left: var(--gutter-pad);
+  color: var(--line-numbers-color);
+  font-family: monospace;
+  font-size: 13px;
+  line-height: 1.5;
   user-select: none;
 }
+
 .codeEditor {
-  min-height: 95vh;
-  height: 100%;
+  flex: 1;
+  min-width: 0;
+  min-height: calc(100vh - 40px);
+  margin: 0;
+  padding: 0 0 0 20px;
+  border: 0;
   background: transparent;
-  border: 0px;
   color: #fff;
-  padding: 0px;
-  width: 100%;
-  height: 100%;
   font-family: monospace;
+  font-size: 13px;
+  line-height: 1.5;
   outline: none;
   resize: none;
-  font-size: 13px;
-  margin-top: 0;
-  margin-bottom: 0;
-  padding-left: 20px;
 }
-.code {
-  padding-left: 20px;
-  font-family: monospace;
-  color: var(--plaintext-color);
-  padding-bottom: 20px;
+
+@media (max-width: 640px) {
+  .codeWrapper {
+    --gutter-pad: 8px;
+    --gutter-gap: 12px;
+    padding-top: 12px;
+    padding-right: 12px;
+    padding-bottom: calc(76px + env(safe-area-inset-bottom));
+  }
+
+  .toolbarSpace {
+    display: none;
+  }
+
+  .code,
+  .prompt {
+    font-size: 14px;
+  }
+
+  /* 16px keeps iOS from zooming in when the editor gets focus. */
+  .codeEditor {
+    font-size: 16px;
+    line-height: 1.4;
+    padding-left: 12px;
+    min-height: calc(100vh - 100px);
+  }
 }

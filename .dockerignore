@@ -1,0 +1,5 @@
+.git
+.next
+node_modules
+data.db3*
+*.test.ts

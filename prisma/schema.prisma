@@ -3,7 +3,8 @@
 
 datasource db {
   provider = "sqlite"
-  url      = "file:../data.db3"
+  // file:/app/data.db3 in the image (see the Dockerfile)
+  url      = env("DATABASE_URL")
 }
 
 generator client {
@@ -16,6 +17,8 @@ model Document {
   timestamp DateTime @default(now())
 }
 
+// Left from the old password login, which Lodestar sign-in replaced. Kept so
+// no migration drops data; nothing uses them.
 model User {
   email    String    @id
   hash     String

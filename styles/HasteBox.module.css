@@ -13,6 +13,7 @@
 }
 .logo {
   display: inline-block;
+  -webkit-mask: url(/logo.png) no-repeat center;
   mask: url(/logo.png) no-repeat center;
   width: 126px;
   height: 42px;
@@ -50,24 +51,38 @@
   background-color: white;
 }
 .saveButton {
+  -webkit-mask: url(/icons/save.png) no-repeat center;
   mask: url(/icons/save.png) no-repeat center;
 }
 .newButton {
+  -webkit-mask: url(/icons/new.png) no-repeat center;
   mask: url(/icons/new.png) no-repeat center;
 }
 .editButton {
+  -webkit-mask: url(/icons/edit.png) no-repeat center;
   mask: url(/icons/edit.png) no-repeat center;
 }
 .rawButton {
+  -webkit-mask: url(/icons/raw.png) no-repeat center;
   mask: url(/icons/raw.png) no-repeat center;
 }
+.copyButton {
+  -webkit-mask: url(/icons/copy.svg) no-repeat center;
+  mask: url(/icons/copy.svg) no-repeat center;
+}
 .tweetButton {
+  -webkit-mask: url(/icons/tweet.png) no-repeat center;
   mask: url(/icons/tweet.png) no-repeat center;
 }
 .deleteButton {
+  -webkit-mask: url(/icons/delete.svg) no-repeat center;
   mask: url(/icons/delete.svg) no-repeat center;
 }
 .buttonHelpWrapper {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
   background-color: var(--button-help-background-color);
   padding: 10px;
   padding-left: 15px;
@@ -84,4 +99,54 @@
   font-family: 'Helvetica', sans-serif;
   color: var(--button-shortcut-color);
   font-size: 12px;
+}
+
+/* Phones: the toolbar becomes a bar along the bottom, within thumb reach,
+   with only the buttons that do something on this page, each a full
+   44px touch target. */
+@media (max-width: 640px) {
+  .wrapper {
+    top: auto;
+    left: 0;
+    bottom: 0;
+    flex-direction: row;
+    align-items: stretch;
+    background-color: var(--box-bottom-color);
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  .logoWrapper {
+    display: flex;
+    align-items: center;
+    padding: 0 8px;
+    background: transparent;
+  }
+  .logo {
+    width: 84px;
+    height: 52px;
+    -webkit-mask-size: 84px auto;
+    mask-size: 84px auto;
+  }
+  .buttonWrapper {
+    flex: 1;
+    justify-content: space-evenly;
+    padding: 0 4px;
+  }
+  .button {
+    width: 44px;
+    height: 52px;
+    padding: 0;
+  }
+  .button.disabled {
+    display: none;
+  }
+  .buttonHelpWrapper {
+    top: auto;
+    left: auto;
+    right: 8px;
+    bottom: calc(100% + 8px);
+    border-radius: 4px;
+  }
+  .buttonHelpShortcut {
+    display: none;
+  }
 }
